@@ -87,7 +87,7 @@ export async function createBooking(
     flatRateAmount = 85.0
     totalPrice = flatRateAmount
   } else {
-    totalPrice = 100.0
+    totalPrice = 85.0
   }
 
   // UPDATED: All bookings are now set to "unpaid" status initially
