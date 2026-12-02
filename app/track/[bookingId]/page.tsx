@@ -8,13 +8,14 @@ import { getBookingById } from "@/app/bookings/actions"
 import { GoogleMapComponent } from "@/components/google-map-component"
 import { ReviewForm } from "@/components/review-form"
 import { TipForm } from "@/components/tip-form"
-import { formatInTimeZone } from "date-fns-tz" // NEW: Import for timezone formatting
+import { formatCustomerDateTime } from "@/lib/timezone"
 
 interface BookingData {
   id: string
   pickupLocation: string
   dropoffLocation: string
   pickupTime: Date
+  customerTimezone: string | null
   totalPrice: number // ADD: Ride cost
   paymentStatus: string | null // ADD: Payment status
   driverLatitude: number | null
@@ -32,25 +33,7 @@ export default function TrackBookingPage() {
   const [booking, setBooking] = useState<BookingData | null>(null)
   const [initialLoad, setInitialLoad] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [userTimezone, setUserTimezone] = useState<string>("") // NEW: User's timezone
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
-
-  // NEW: Detect user's timezone on component mount
-  useEffect(() => {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setUserTimezone(timezone)
-  }, [])
-
-  // NEW: Helper function to format time with timezone
-  const formatTimeWithTimezone = useCallback(
-    (date: Date) => {
-      if (!userTimezone) return date.toLocaleString()
-      const formattedTime = formatInTimeZone(date, userTimezone, "PPP p")
-      const abbreviation = formatInTimeZone(date, userTimezone, "zzz")
-      return `${formattedTime} ${abbreviation}`
-    },
-    [userTimezone],
-  )
 
   const fetchBookingData = useCallback(
     async (isInitial = false) => {
@@ -156,11 +139,8 @@ export default function TrackBookingPage() {
               <strong>Payment Status:</strong> {booking.paymentStatus === "paid" ? "Paid" : "Payment Due"}
             </p>
             <p>
-              <strong>Pickup Time:</strong> {formatTimeWithTimezone(booking.pickupTime)}
+              <strong>Pickup Time:</strong> {formatCustomerDateTime(booking.pickupTime, booking.customerTimezone)}
             </p>
-            {userTimezone && (
-              <p className="text-xs text-gray-400">Times shown in your local timezone: {userTimezone}</p>
-            )}
           </div>
 
           {/* Payment Form Section - UPDATED */}

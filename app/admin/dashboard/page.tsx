@@ -3,8 +3,7 @@ import { DialogTrigger } from "@/components/ui/dialog"
 import { getAdminBookings } from "@/app/bookings/actions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { format } from "date-fns"
-import { formatInTimeZone } from "date-fns-tz"
+import { formatBusinessDateTime } from "@/lib/timezone"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AdminBookingActions } from "@/components/admin-booking-actions"
 import { AdminLocationTracker } from "@/components/admin-location-tracker"
@@ -27,23 +26,8 @@ export default function AdminDashboardPage({
   const [bookings, setBookings] = useState<any[]>([])
   const [message, setMessage] = useState("")
   const [success, setSuccess] = useState(false)
-  const [userTimezone, setUserTimezone] = useState<string>("")
   const [isLoading, setIsLoading] = useState(true)
   const [params, setParams] = useState<{ status?: string | string[]; search?: string }>({})
-
-  // Detect admin's timezone
-  useEffect(() => {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setUserTimezone(timezone)
-  }, [])
-
-  // Helper function to format time with timezone
-  const formatTimeWithTimezone = (date: Date) => {
-    if (!userTimezone) return format(date, "PPP p")
-    const formattedTime = formatInTimeZone(date, userTimezone, "PPP p")
-    const abbreviation = formatInTimeZone(date, userTimezone, "zzz")
-    return `${formattedTime} ${abbreviation}`
-  }
 
   // Fetch data on component mount
   useEffect(() => {
@@ -117,9 +101,7 @@ export default function AdminDashboardPage({
         </CardHeader>
         <CardContent className="space-y-4 text-center">
           {/* <p className="text-lg text-gray-300">Welcome, {session?.user?.name || session?.user?.email}!</p> */}
-          <p className="text-xl font-semibold text-vipo-DEFAULT">Manage all VIP4DFW bookings here.</p>
-          {userTimezone && <p className="text-sm text-gray-400">Times displayed in your timezone: {userTimezone}</p>}
-        </CardContent>
+          <p className="text-xl font-semibold text-vipo-DEFAULT">Manage all VIP4DFW bookings here.</p>        </CardContent>
       </Card>
 
       <Card className="w-full max-w-5xl bg-gray-800 text-white border-vipo-DEFAULT">
@@ -147,7 +129,7 @@ export default function AdminDashboardPage({
                         </p>
                         <p className="text-gray-300 text-sm">Booking ID: {booking.id}</p>
                         <p className="text-gray-300">
-                          Date & Time: {formatTimeWithTimezone(new Date(booking.pickupTime))}
+                          Date & Time: {formatBusinessDateTime(booking.pickupTime)}
                         </p>
                         <p className="text-gray-300">Passengers: {booking.numPassengers}</p>
                         <p className="text-gray-300">
@@ -248,7 +230,7 @@ export default function AdminDashboardPage({
                               <strong>Drop-off:</strong> {booking.dropoffLocation}
                             </p>
                             <p>
-                              <strong>Time:</strong> {formatTimeWithTimezone(new Date(booking.pickupTime))}
+                              <strong>Time:</strong> {formatBusinessDateTime(booking.pickupTime)}
                             </p>
                             <p>
                               <strong>Passengers:</strong> {booking.numPassengers}
@@ -299,7 +281,7 @@ export default function AdminDashboardPage({
                               </p>
                             )}
                             <p>
-                              <strong>Booked At:</strong> {formatTimeWithTimezone(new Date(booking.createdAt))}
+                              <strong>Booked At:</strong> {formatBusinessDateTime(booking.createdAt)}
                             </p>
                             {booking.driverLatitude && booking.driverLongitude && (
                               <p>

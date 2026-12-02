@@ -4,7 +4,7 @@ import { redirect } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { getUserBookings } from "@/app/bookings/actions"
-import { formatInTimeZone } from "date-fns-tz"
+import { formatCustomerDateTime } from "@/lib/timezone"
 import { useSession } from "next-auth/react"
 import { useEffect, useState } from "react"
 
@@ -13,14 +13,7 @@ export default function DashboardPage() {
   const [bookings, setBookings] = useState<any[]>([])
   const [message, setMessage] = useState("")
   const [success, setSuccess] = useState(false)
-  const [userTimezone, setUserTimezone] = useState<string>("")
   const [isLoading, setIsLoading] = useState(true)
-
-  // Detect user's timezone
-  useEffect(() => {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setUserTimezone(timezone)
-  }, [])
 
   // Fetch bookings when session is available
   useEffect(() => {
@@ -38,14 +31,6 @@ export default function DashboardPage() {
 
     fetchBookings()
   }, [status])
-
-  // Helper function to format time with timezone
-  const formatTimeWithTimezone = (date: Date) => {
-    if (!userTimezone) return formatInTimeZone(date, "UTC", "PPP p")
-    const formattedTime = formatInTimeZone(date, userTimezone, "PPP p")
-    const abbreviation = formatInTimeZone(date, userTimezone, "zzz")
-    return `${formattedTime} ${abbreviation}`
-  }
 
   if (status === "loading" || isLoading) {
     return (
@@ -95,7 +80,7 @@ export default function DashboardPage() {
                   <p className="text-lg font-semibold text-vipo-DEFAULT">
                     {booking.pickupLocation} to {booking.dropoffLocation}
                   </p>
-                  <p className="text-gray-300">Date & Time: {formatTimeWithTimezone(new Date(booking.pickupTime))}</p>
+                  <p className="text-gray-300">Date & Time: {formatCustomerDateTime(booking.pickupTime, booking.customerTimezone)}</p>
                   <p className="text-gray-300">Passengers: {booking.numPassengers}</p>
                   <p className="text-gray-300">Service Type: {booking.serviceType.replace(/_/g, " ")}</p>
                   <p className="text-gray-300">Total Price: ${booking.totalPrice.toFixed(2)}</p>

@@ -99,6 +99,7 @@ model Booking {
   pickupLocation    String    @map("pickup_location")
   dropoffLocation   String    @map("dropoff_location")
   pickupTime        DateTime  @map("pickup_time") @db.Timestamptz(6)
+  customerTimezone  String?   @map("customer_timezone") // IANA zone the customer booked from, e.g. "Africa/Lagos"; null = Dallas
   numPassengers     Int       @map("num_passengers")
   contactName       String    @map("contact_name")
   contactEmail      String    @map("contact_email")

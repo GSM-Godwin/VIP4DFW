@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
 import { useActionState, useState, useEffect } from "react"
 import { createBooking } from "@/app/bookings/actions"
+import { formatBusinessDateTime, parseDateTimeInZone, resolveCustomerTimezone } from "@/lib/timezone"
 import { useRouter } from "next/navigation"
 import Image from "next/image"
 
@@ -19,18 +20,35 @@ interface BookingFormProps {
   } | null
 }
 
+// Browser-only: the customer's IANA zone, or Dallas if the browser doesn't report a usable one.
+function detectCustomerTimezone(): string {
+  try {
+    return resolveCustomerTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  } catch {
+    return resolveCustomerTimezone(null)
+  }
+}
+
 export function BookingForm({ user }: BookingFormProps) {
   const router = useRouter()
   const [state, formAction, isPending] = useActionState(createBooking, { success: false, message: "" })
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("cash")
-  const [userTimezone, setUserTimezone] = useState<string>("")
+  // Empty until mounted (the server can't know it); treated as Dallas until then.
+  const [customerTimezone, setCustomerTimezone] = useState("")
+  const [pickupDateTime, setPickupDateTime] = useState("")
 
-  // NEW: Detect user's timezone on component mount
   useEffect(() => {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setUserTimezone(timezone)
-    console.log("User timezone detected:", timezone)
+    setCustomerTimezone(detectCustomerTimezone())
   }, [])
+
+  // Make sure the zone is filled in and valid at the moment of submit, even if
+  // the form is submitted before the effect above has run.
+  const submitBooking = (formData: FormData) => {
+    formData.set("user-timezone", resolveCustomerTimezone(formData.get("user-timezone") || detectCustomerTimezone()))
+    return formAction(formData)
+  }
+
+  const pickupInstant = parseDateTimeInZone(pickupDateTime, resolveCustomerTimezone(customerTimezone))
 
   // Handle redirect after action completes - UPDATED: Remove Stripe checkout redirect
   useEffect(() => {
@@ -84,9 +102,8 @@ export function BookingForm({ user }: BookingFormProps) {
             </p>
           </div>
 
-          <form action={formAction} className="space-y-4">
-            {/* NEW: Hidden input to send user's timezone to server */}
-            <input type="hidden" name="user-timezone" value={userTimezone} />
+          <form action={submitBooking} className="space-y-4">
+            <input type="hidden" name="user-timezone" value={customerTimezone} />
 
             <div className="space-y-2">
               <Label htmlFor="pickup-location" className="text-gray-300">
@@ -115,9 +132,9 @@ export function BookingForm({ user }: BookingFormProps) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="date-time" className="text-gray-300">
-                  Date & Time {/* NEW: Show timezone info to user */}
-                  {userTimezone && (
-                    <span className="text-xs text-gray-400 block mt-1">Your timezone: {userTimezone}</span>
+                  Date & Time
+                  {customerTimezone && (
+                    <span className="text-xs text-gray-400 block mt-1">Your local time ({customerTimezone})</span>
                   )}
                 </Label>
                 <Input
@@ -125,8 +142,14 @@ export function BookingForm({ user }: BookingFormProps) {
                   name="date-time"
                   type="datetime-local"
                   required
+                  value={pickupDateTime}
+                  onChange={(e) => setPickupDateTime(e.target.value)}
+                  aria-describedby="date-time-dallas"
                   className="bg-gray-700 border-gray-600 text-white"
                 />
+                <p id="date-time-dallas" className="text-xs text-gray-400" aria-live="polite">
+                  {pickupInstant ? `Dallas time: ${formatBusinessDateTime(pickupInstant)}` : " "}
+                </p>
               </div>
               <div className="space-y-2 md:mt-[22px]">
                 <Label htmlFor="passengers" className="text-gray-300">

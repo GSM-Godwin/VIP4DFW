@@ -1,5 +1,10 @@
 "use server"
-import { formatInTimeZone, fromZonedTime } from "date-fns-tz" // FIXED: Use fromZonedTime instead of zonedTimeToUtc
+import {
+  formatBusinessDateTime,
+  formatCustomerDateTime,
+  parseDateTimeInZone,
+  resolveCustomerTimezone,
+} from "@/lib/timezone"
 import prisma from "@/lib/prisma"
 import { getServerSession } from "next-auth"
 import { revalidatePath } from "next/cache"
@@ -9,21 +14,6 @@ import Stripe from "stripe"
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-07-30.basil",
 })
-
-// NEW: Helper function to format time in user's timezone with abbreviation
-function formatTimeWithTimezone(date: Date, userTimezone?: string): string {
-  const timezone = userTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone
-  const formattedTime = formatInTimeZone(date, timezone, "PPP p")
-  const abbreviation = formatInTimeZone(date, timezone, "zzz")
-  return `${formattedTime} ${abbreviation}`
-}
-
-// NEW: Helper function to get user's timezone from headers (fallback to system)
-function getUserTimezone(): string {
-  // In a real app, you might get this from headers or user preferences
-  // For now, we'll use the server's detected timezone as fallback
-  return Intl.DateTimeFormat().resolvedOptions().timeZone
-}
 
 export async function createBooking(
   prevState: { success: boolean; message: string; booking?: any; redirectUrl?: string },
@@ -38,7 +28,8 @@ export async function createBooking(
   const pickupLocation = formData.get("pickup-location") as string
   const dropoffLocation = formData.get("dropoff-location") as string
   const pickupTimeStr = formData.get("date-time") as string
-  const userTimezone = (formData.get("user-timezone") as string) || getUserTimezone() // NEW: Get user timezone
+  // The zone the customer's browser reported; empty or unrecognized falls back to Dallas, never the server's zone.
+  const customerTimezone = resolveCustomerTimezone(formData.get("user-timezone"))
   const numPassengers = Number.parseInt(formData.get("passengers") as string)
   const contactName = formData.get("contact-name") as string
   const contactEmail = formData.get("contact-email") as string
@@ -60,14 +51,11 @@ export async function createBooking(
     return { success: false, message: "All required booking fields and payment method are required." }
   }
 
-  // FIXED: Convert user's local time to UTC for database storage
-  const pickupTimeLocal = new Date(pickupTimeStr)
-  if (isNaN(pickupTimeLocal.getTime())) {
+  // The datetime-local value is wall-clock time in the customer's zone.
+  const pickupTimeUTC = parseDateTimeInZone(pickupTimeStr, customerTimezone)
+  if (!pickupTimeUTC) {
     return { success: false, message: "Invalid date and time." }
   }
-
-  // Convert from user's timezone to UTC using fromZonedTime
-  const pickupTimeUTC = fromZonedTime(pickupTimeLocal, userTimezone)
 
   let serviceType = "city_ride"
   let flatRateAmount: number | null = null
@@ -101,7 +89,8 @@ export async function createBooking(
         userId: userId,
         pickupLocation: pickupLocation,
         dropoffLocation: dropoffLocation,
-        pickupTime: pickupTimeUTC, // NEW: Store in UTC
+        pickupTime: pickupTimeUTC, // UTC instant
+        customerTimezone: customerTimezone,
         numPassengers: numPassengers,
         contactName: contactName,
         contactEmail: contactEmail,
@@ -149,7 +138,7 @@ export async function createBooking(
                     <p class="paragraph"><strong>Booking ID:</strong> ${booking.id}</p>
                     <p class="paragraph"><strong>Pickup:</strong> ${booking.pickupLocation}</p>
                     <p class="paragraph"><strong>Drop-off:</strong> ${booking.dropoffLocation}</p>
-                    <p class="paragraph"><strong>Pickup Time:</strong> ${formatTimeWithTimezone(booking.pickupTime, userTimezone)}</p>
+                    <p class="paragraph"><strong>Pickup Time:</strong> ${formatBusinessDateTime(booking.pickupTime)}</p>
                     <p class="paragraph"><strong>Total Price:</strong> $${booking.totalPrice.toFixed(2)}</p>
                     <p class="paragraph"><strong>Payment Method:</strong> ${paymentMethod === "cash" ? "Cash or Card on Arrival" : "Pay by Card After Ride"}</p>
                     <p class="paragraph"><strong>Payment Status:</strong> Payment due after ride completion</p>
@@ -302,7 +291,6 @@ export async function updateBookingStatus(
     })
 
     const userEmail = updatedBooking.contactEmail
-    const userTimezone = getUserTimezone() // NEW: Get timezone for email formatting
     let subject = ""
     let emailHtml = ""
 
@@ -330,7 +318,7 @@ export async function updateBookingStatus(
               <div class="container">
                   <h1 class="header">Your Booking is Confirmed!</h1>
                   <p class="paragraph">Dear ${updatedBooking.contactName},</p>
-                  <p class="paragraph">Good news! Your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatTimeWithTimezone(updatedBooking.pickupTime, userTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been confirmed.</p>
+                  <p class="paragraph">Good news! Your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatCustomerDateTime(updatedBooking.pickupTime, updatedBooking.customerTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been confirmed.</p>
                   <p class="paragraph">The total price for your trip is: <strong>$${updatedBooking.totalPrice.toFixed(2)}</strong> (payment due after ride completion).</p>
                   ${updatedBooking.customMessage ? `<p class="paragraph"><strong>Your Message:</strong> ${updatedBooking.customMessage}</p>` : ""}
                   <p class="paragraph">You can track your driver's live location once the trip begins:</p>
@@ -368,7 +356,7 @@ export async function updateBookingStatus(
             <div class="container">
                 <h1 class="header">Update Regarding Your VIP4DFW Booking</h1>
                 <p class="paragraph">Dear ${updatedBooking.contactName},</p>
-                <p class="paragraph">We regret to inform you that your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatTimeWithTimezone(updatedBooking.pickupTime, userTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been declined.</p>
+                <p class="paragraph">We regret to inform you that your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatCustomerDateTime(updatedBooking.pickupTime, updatedBooking.customerTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been declined.</p>
                 <p class="paragraph">The total price for your trip was: <strong>$${updatedBooking.totalPrice.toFixed(2)}</strong>.</p>
                 ${updatedBooking.customMessage ? `<p class="paragraph"><strong>Your Message:</strong> ${updatedBooking.customMessage}</p>` : ""}
                 <p class="paragraph">This may be due to unavailability of vehicles or drivers at the requested time. We apologize for any inconvenience this may cause.</p>
@@ -403,7 +391,7 @@ export async function updateBookingStatus(
             <div class="container">
                 <h1 class="header">Your VIP4DFW Booking Has Been Cancelled</h1>
                 <p class="paragraph">Dear ${updatedBooking.contactName},</p>
-                <p class="paragraph">We regret to inform you that your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatTimeWithTimezone(updatedBooking.pickupTime, userTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been cancelled.</p>
+                <p class="paragraph">We regret to inform you that your VIP4DFW booking (ID: <strong>${updatedBooking.id}</strong>) for <strong>${formatCustomerDateTime(updatedBooking.pickupTime, updatedBooking.customerTimezone)}</strong> from <strong>${updatedBooking.pickupLocation}</strong> to <strong>${updatedBooking.dropoffLocation}</strong> has been cancelled.</p>
                 ${updatedBooking.cancellationReason ? `<p class="paragraph"><strong>Reason for cancellation:</strong> ${updatedBooking.cancellationReason}</p>` : ""}
                 <p class="paragraph">The total price for your trip was: <strong>$${updatedBooking.totalPrice.toFixed(2)}</strong>.</p>
                 <p class="paragraph">We apologize for any inconvenience this may cause. Please feel free to contact us if you have any questions or would like to re-book.</p>
@@ -508,7 +496,6 @@ export async function endTrip(bookingId: string) {
     })
 
     const userEmail = booking.contactEmail
-    const userTimezone = getUserTimezone() // NEW: Get timezone for email formatting
     const reviewLink = `${process.env.NEXTAUTH_URL}/track/${booking.id}`
 
     if (userEmail) {
@@ -557,7 +544,7 @@ export async function endTrip(bookingId: string) {
                       <tr><th>Service Type</th><td>${booking.serviceType.replace(/_/g, " ")}</td></tr>
                       <tr><th>Pickup Location</th><td>${booking.pickupLocation}</td></tr>
                       <tr><th>Drop-off Location</th><td>${booking.dropoffLocation}</td></tr>
-                      <tr><th>Pickup Time</th><td>${formatTimeWithTimezone(booking.pickupTime, userTimezone)}</td></tr>
+                      <tr><th>Pickup Time</th><td>${formatCustomerDateTime(booking.pickupTime, booking.customerTimezone)}</td></tr>
                       <tr><th>Passengers</th><td>${booking.numPassengers}</td></tr>
                       <tr><th>Total Amount Due</th><td style="font-weight: bold;">$${booking.totalPrice.toFixed(2)}</td></tr>
                       ${booking.customMessage ? `<tr><th>Your Message</th><td>${booking.customMessage}</td></tr>` : ""}
