@@ -62,7 +62,6 @@ export function BookingForm({ user }: BookingFormProps) {
     <section className="w-full py-12 md:py-24 lg:py-32 bg-gray-900 flex flex-col items-center justify-center px-4">
       {/* Display cars visually above the form */}
       <div className="mb-8 text-center">
-        <h2 className="text-3xl md:text-4xl font-bold text-vipo-DEFAULT mb-6">Our Luxury Fleet</h2>
         <div className="flex flex-col sm:flex-row justify-center md:items-end items-center gap-8">
           <div className="flex flex-col items-center">
             <Image
