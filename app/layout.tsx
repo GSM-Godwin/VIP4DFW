@@ -15,6 +15,10 @@ const inter = Inter({ subsets: ["latin"] })
 export const metadata: Metadata = {
 title: "VIP4DFW - Luxury Car Service",
 description: "Your VIP Ride to DFW & Dallas Love Field Starts Here",
+  other: {
+    "business-profile-verification":
+      "S8jeWDpyFE_y-U7-Z9QWcPuuJVY2xXDOCcsNuWPFg1Q",
+  },
 }
 
 export default async function RootLayout({

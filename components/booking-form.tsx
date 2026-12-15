@@ -63,17 +63,7 @@ export function BookingForm({ user }: BookingFormProps) {
       {/* Display cars visually above the form */}
       <div className="mb-8 text-center">
         <h2 className="text-3xl md:text-4xl font-bold text-vipo-DEFAULT mb-6">Our Luxury Fleet</h2>
-        <div className="flex flex-col sm:flex-row justify-baseline md:items-end items-center gap-8">
-          <div className="flex flex-col items-center">
-            <Image
-              src="/images/cadillac.png"
-              alt="2019 Cadillac Escalade"
-              width={300}
-              height={120}
-              className="rounded-lg shadow-lg bg-gray-800 mb-2"
-            />
-            <p className="text-xl font-semibold text-gray-200">Cadillac Escalade</p>
-          </div>
+        <div className="flex flex-col sm:flex-row justify-center md:items-end items-center gap-8">
           <div className="flex flex-col items-center">
             <Image
               src="/images/suburban2.png"
